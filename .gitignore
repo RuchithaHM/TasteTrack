@@ -1,0 +1,20 @@
+# Compiled output & Maven target
+target/
+*.class
+*.jar
+*.war
+
+# Local runtime storage & lock files
+tastetrack-data/
+*.lock
+*.dat
+*.dat.bak
+*.tmp
+
+# IDE & OS artifacts
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
