@@ -168,6 +168,7 @@ public class TasteTrackWebServer {
     private Object dispatch(String method, String path, Map<String, String> query,
                             HttpExchange ex, String token) throws IOException {
         return switch (path) {
+            case "/api/health" -> Map.of("status", "ok");
             case "/api/bootstrap" -> handleBootstrap();
             case "/api/setup-admin" -> {
                 requirePost(method);

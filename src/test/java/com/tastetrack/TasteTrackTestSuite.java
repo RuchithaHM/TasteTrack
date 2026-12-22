@@ -641,6 +641,12 @@ public final class TasteTrackTestSuite {
             String base = "http://127.0.0.1:" + server.getPort();
             HttpClient client = HttpClient.newHttpClient();
 
+            HttpResponse<String> health = client.send(
+                    HttpRequest.newBuilder(URI.create(base + "/api/health")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, health.statusCode(), "Health check should return 200");
+            assertTrue(health.body().contains("\"status\":\"ok\""), "Health payload expected");
+
             HttpResponse<String> html = client.send(
                     HttpRequest.newBuilder(URI.create(base + "/")).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
