@@ -22,6 +22,9 @@
 
   const STATUSES = ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'REOPENED'];
 
+  const API_BASE = (window.TASTETRACK_API_BASE || '').replace(/\/+$/, '');
+  let authToken = sessionStorage.getItem('tt_session_token') || '';
+
   const state = {
     boot: null,
     page: 'login',
@@ -64,9 +67,15 @@
   };
 
   async function api(path, options = {}) {
-    const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-      ...options
+    const url = /^https?:\/\//i.test(path) ? path : API_BASE + path;
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (authToken && !headers['Authorization']) {
+      headers['Authorization'] = 'Bearer ' + authToken;
+    }
+    const res = await fetch(url, {
+      credentials: 'include',
+      ...options,
+      headers
     });
     const text = await res.text();
     let data = {};
@@ -451,6 +460,10 @@
           method: 'POST',
           body: JSON.stringify({ identifier: id, password: pw, role: state.authRole })
         });
+        if (state.boot.sessionToken) {
+          authToken = state.boot.sessionToken;
+          sessionStorage.setItem('tt_session_token', authToken);
+        }
         if (remember) {
           localStorage.setItem('tt_remember_id', id);
           localStorage.setItem('tt_remember_role', state.authRole);
@@ -593,7 +606,11 @@
   }
 
   async function logout() {
-    await api('/api/auth/logout', { method: 'POST', body: '{}' });
+    try {
+      await api('/api/auth/logout', { method: 'POST', body: '{}' });
+    } catch (_) { /* ignore */ }
+    authToken = '';
+    sessionStorage.removeItem('tt_session_token');
     state.boot = null;
     state.page = 'login';
     await bootstrap();
@@ -2009,7 +2026,7 @@
           <h1 class="serif" style="font-size:40px;font-weight:600;">Analytics &amp; CSV Reports</h1>
           <p class="helper">Food rating averages strictly exclude support votes and comments</p>
         </div>
-        <a class="btn btn-secondary" href="/api/reports/export.csv?${qs.toString()}" download="tastetrack-report.csv">Export CSV Report</a>
+        <button class="btn btn-secondary" id="r-export-csv">Export CSV Report</button>
       </div>
 
       <div class="ed-card" style="margin-bottom:20px;padding:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
@@ -2043,6 +2060,25 @@
         <div class="ed-card"><h3 class="serif" style="font-size:24px;margin-bottom:10px;">Weekly Rating Trends</h3>${svgTrendChart(r.weeklyTrends)}</div>
       </div>`;
 
+    document.getElementById('r-export-csv').onclick = async () => {
+      try {
+        const headers = authToken ? { 'Authorization': 'Bearer ' + authToken } : {};
+        const res = await fetch(`${API_BASE}/api/reports/export.csv?${qs.toString()}`, {
+          credentials: 'include',
+          headers
+        });
+        if (!res.ok) throw new Error('Export failed (' + res.status + ')');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'tastetrack-report.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) { toast(err.message, 'error'); }
+    };
     document.getElementById('r-apply').onclick = () => {
       state.reportFilter = { from: document.getElementById('r-from').value, to: document.getElementById('r-to').value, meal: document.getElementById('r-meal').value };
       loadPageContent();

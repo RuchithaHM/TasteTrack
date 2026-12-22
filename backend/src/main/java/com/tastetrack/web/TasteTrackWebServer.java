@@ -61,6 +61,7 @@ public class TasteTrackWebServer {
     private final ServiceRegistry services;
     private final String host;
     private final int port;
+    private final Path frontendDir;
     private final Map<String, UserSession> webSessions = new ConcurrentHashMap<>();
     private ExecutorService executor;
     private HttpServer server;
@@ -73,6 +74,24 @@ public class TasteTrackWebServer {
         this.services = services;
         this.host = (host == null || host.isBlank()) ? "127.0.0.1" : host;
         this.port = port;
+        this.frontendDir = resolveFrontendDir();
+    }
+
+    private static Path resolveFrontendDir() {
+        String env = System.getenv("TASTETRACK_FRONTEND_DIR");
+        if (env != null && !env.isBlank()) {
+            Path p = Path.of(env.trim()).toAbsolutePath().normalize();
+            if (Files.isDirectory(p) && Files.isRegularFile(p.resolve("index.html"))) {
+                return p;
+            }
+        }
+        for (String candidate : List.of("frontend", "../frontend")) {
+            Path p = Path.of(candidate).toAbsolutePath().normalize();
+            if (Files.isDirectory(p) && Files.isRegularFile(p.resolve("index.html"))) {
+                return p;
+            }
+        }
+        return null;
     }
 
     public void start() throws IOException {
@@ -106,9 +125,26 @@ public class TasteTrackWebServer {
         if (path == null || path.equals("/") || path.isEmpty()) {
             path = "/index.html";
         }
-        if (path.contains("..")) {
+        if (path.contains("..") || path.contains("\\")) {
             sendText(ex, 403, "Forbidden", "text/plain; charset=utf-8");
             return;
+        }
+        if (frontendDir != null) {
+            String rel = path.startsWith("/") ? path.substring(1) : path;
+            Path target = frontendDir.resolve(rel).normalize();
+            if (!target.startsWith(frontendDir)) {
+                sendText(ex, 403, "Forbidden", "text/plain; charset=utf-8");
+                return;
+            }
+            if (Files.isRegularFile(target)) {
+                sendBytes(ex, 200, Files.readAllBytes(target), contentType(path));
+                return;
+            }
+            Path indexFile = frontendDir.resolve("index.html");
+            if (Files.isRegularFile(indexFile)) {
+                sendBytes(ex, 200, Files.readAllBytes(indexFile), "text/html; charset=utf-8");
+                return;
+            }
         }
         String resourcePath = "/web" + path;
         try (InputStream in = TasteTrackWebServer.class.getResourceAsStream(resourcePath)) {
@@ -130,7 +166,13 @@ public class TasteTrackWebServer {
     }
 
     private void handleApi(HttpExchange ex) throws IOException {
+        applyCorsHeaders(ex);
         String method = ex.getRequestMethod().toUpperCase();
+        if ("OPTIONS".equals(method)) {
+            ex.sendResponseHeaders(204, -1);
+            ex.close();
+            return;
+        }
         String path = ex.getRequestURI().getPath();
         Map<String, String> query = parseQuery(ex.getRequestURI().getRawQuery());
         String token = extractSessionToken(ex);
@@ -216,7 +258,10 @@ public class TasteTrackWebServer {
                 webSessions.put(newToken, loggedIn);
                 ex.getResponseHeaders().add("Set-Cookie",
                         SESSION_COOKIE + "=" + newToken + "; Path=/; HttpOnly; SameSite=Lax");
-                yield services.getAuthService().runWithSession(loggedIn, this::handleBootstrap);
+                Map<String, Object> payload = new LinkedHashMap<>(
+                        services.getAuthService().runWithSession(loggedIn, this::handleBootstrap));
+                payload.put("sessionToken", newToken);
+                yield payload;
             }
             case "/api/auth/logout" -> {
                 requirePost(method);
@@ -811,7 +856,26 @@ public class TasteTrackWebServer {
         }
     }
 
+    private static void applyCorsHeaders(HttpExchange ex) {
+        Headers h = ex.getResponseHeaders();
+        String origin = ex.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !origin.isBlank()) {
+            h.set("Access-Control-Allow-Origin", origin);
+            h.set("Access-Control-Allow-Credentials", "true");
+            h.set("Vary", "Origin");
+        } else {
+            h.set("Access-Control-Allow-Origin", "*");
+        }
+        h.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        h.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    }
+
     private static String extractSessionToken(HttpExchange ex) {
+        String auth = ex.getRequestHeaders().getFirst("Authorization");
+        if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String bearer = auth.substring(7).trim();
+            if (!bearer.isEmpty()) return bearer;
+        }
         List<String> cookies = ex.getRequestHeaders().get("Cookie");
         if (cookies == null) return null;
         for (String header : cookies) {

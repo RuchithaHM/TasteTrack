@@ -1,11 +1,13 @@
 # Compiled output & Maven target
 target/
+backend/target/
 *.class
 *.jar
 *.war
 
 # Local runtime storage & lock files
 tastetrack-data/
+backend/tastetrack-data/
 *.lock
 *.dat
 *.dat.bak

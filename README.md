@@ -25,8 +25,14 @@ On first run (when no administrator exists), the First-Run Setup screen lets you
 - **Pending Student (Cedar Hall)**: `DEMO-CS-103` / `Student123` (Rohan Verma — awaiting in-person verification)
 - **Rejected Student (Cedar Hall)**: `DEMO-CS-105` / `Student123` (Kabir Joshi)
 
+## Repository Structure
+- `backend/` — Pure Java 21 backend (`pom.xml`, domain models, security, file repositories, business services, Swing desktop UI, embedded `TasteTrackWebServer`, and `TasteTrackTestSuite`).
+- `frontend/` — Standalone HTML/CSS/JavaScript web interface (`index.html`, `styles.css`, `app.js`, `config.js`, `favicon.svg`, and `images/`). Can be served directly by `TasteTrackWebServer` or deployed independently to Vercel/Netlify/Cloudflare Pages by setting `window.TASTETRACK_API_BASE` in `frontend/config.js`.
+
 ## Build & Run Instructions (Maven + Java 21)
 ```bash
+cd backend
+
 # Compile application and tests
 mvn test-compile
 
@@ -37,8 +43,9 @@ java -cp "target/classes;target/test-classes" com.tastetrack.TasteTrackTestSuite
 mvn package
 java -jar target/tastetrack-1.0.0.jar
 
-# OR launch the responsive Editorial Web UI (http://localhost:8080)
-java -jar target/tastetrack-1.0.0.jar --web
+# OR launch the responsive Editorial Web UI from repo root (http://localhost:8080)
+cd ..
+java -jar backend/target/tastetrack-1.0.0.jar --web
 ```
 
 ## Hosting Online (Docker / Render / Railway / Fly.io)
